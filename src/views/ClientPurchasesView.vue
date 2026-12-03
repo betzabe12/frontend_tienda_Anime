@@ -45,6 +45,16 @@ const pedidoItems = computed<PedidoItem[]>(() =>
     return cantidad > 0 ? [{ productoId: producto.id, cantidad, producto }] : []
   }),
 )
+const invalidPedidoItem = computed(() =>
+  pedidoItems.value.find(
+    ({ producto, cantidad }) =>
+      !producto.estado ||
+      producto.stock <= 0 ||
+      !Number.isInteger(cantidad) ||
+      cantidad <= 0 ||
+      cantidad > producto.stock,
+  ),
+)
 const totalEstimado = computed(() =>
   pedidoItems.value.reduce((sum, item) => {
     const producto = productosDisponibles.value.find(
@@ -61,13 +71,31 @@ function changeQuantity(producto: Producto, delta: number): void {
   } else {
     cantidades[producto.id] = next
   }
+  updateStockErrorMessage()
 }
 
 function clampQuantity(producto: Producto): void {
-  cantidades[producto.id] = Math.max(
-    0,
-    Math.min(producto.stock, Math.floor(Number(cantidades[producto.id] || 0))),
-  )
+  const requestedQuantity = Math.floor(Number(cantidades[producto.id] || 0))
+  if (requestedQuantity > producto.stock) {
+    cantidades[producto.id] = requestedQuantity
+    updateStockErrorMessage()
+    return
+  }
+
+  if (requestedQuantity <= 0) {
+    delete cantidades[producto.id]
+  } else {
+    cantidades[producto.id] = requestedQuantity
+  }
+
+  updateStockErrorMessage()
+}
+
+function updateStockErrorMessage(): void {
+  const invalidItem = invalidPedidoItem.value
+  errorMessage.value = invalidItem
+    ? `Solo hay ${invalidItem.producto.stock} unidades disponibles de ${invalidItem.producto.nombre}.`
+    : ''
 }
 
 function getErrorMessage(error: unknown): string {
@@ -100,16 +128,8 @@ function openPaymentModal(): void {
     return
   }
 
-  const invalidItem = pedidoItems.value.find(
-    ({ producto, cantidad }) =>
-      !producto.estado ||
-      producto.stock <= 0 ||
-      !Number.isInteger(cantidad) ||
-      cantidad <= 0 ||
-      cantidad > producto.stock,
-  )
-  if (invalidItem) {
-    errorMessage.value = `Stock insuficiente para ${invalidItem.producto.nombre}. Actualiza el catálogo e inténtalo de nuevo.`
+  if (invalidPedidoItem.value) {
+    errorMessage.value = `Solo hay ${invalidPedidoItem.value.producto.stock} unidades disponibles de ${invalidPedidoItem.value.producto.nombre}.`
     return
   }
 
@@ -123,17 +143,9 @@ async function createPedido(payment: DatosPago): Promise<void> {
     return
   }
 
-  const invalidItem = pedidoItems.value.find(
-    ({ producto, cantidad }) =>
-      !producto.estado ||
-      producto.stock <= 0 ||
-      !Number.isInteger(cantidad) ||
-      cantidad <= 0 ||
-      cantidad > producto.stock,
-  )
-  if (invalidItem) {
+  if (invalidPedidoItem.value) {
     showPaymentModal.value = false
-    errorMessage.value = `Stock insuficiente para ${invalidItem.producto.nombre}. Actualiza el catálogo e inténtalo de nuevo.`
+    errorMessage.value = `Solo hay ${invalidPedidoItem.value.producto.stock} unidades disponibles de ${invalidPedidoItem.value.producto.nombre}.`
     return
   }
 
@@ -223,10 +235,19 @@ onMounted(loadProducts)
                   :max="producto.stock"
                   step="1"
                   :aria-label="`Cantidad de ${producto.nombre}`"
+                  :aria-invalid="Number(cantidades[producto.id] || 0) > producto.stock"
+                  :class="{ 'is-invalid': Number(cantidades[producto.id] || 0) > producto.stock }"
                   @change="clampQuantity(producto)"
                 />
                 <button class="btn btn-sm btn-outline-secondary" type="button" :disabled="Number(cantidades[producto.id] || 0) >= producto.stock" :aria-label="`Agregar una unidad de ${producto.nombre}`" @click="changeQuantity(producto, 1)">+</button>
                 </div>
+                <small
+                  v-if="Number(cantidades[producto.id] || 0) > producto.stock"
+                  class="d-block mt-1 text-danger"
+                  role="alert"
+                >
+                  Solo hay {{ producto.stock }} disponibles.
+                </small>
               </td>
             </tr>
           </tbody>
@@ -248,7 +269,7 @@ onMounted(loadProducts)
         <button
           class="btn btn-success"
           type="button"
-          :disabled="isSubmitting || isLoading"
+          :disabled="isSubmitting || isLoading || Boolean(invalidPedidoItem)"
           @click="openPaymentModal"
         >
           {{ isSubmitting ? 'Confirmando…' : 'Confirmar compra' }}
