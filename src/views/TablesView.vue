@@ -1,4 +1,4 @@
-<script setup lang="ts">
+  <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { isAxiosError } from 'axios'
 import api from '@/plugins/axios'
@@ -66,6 +66,7 @@ const categoriaFilter = ref<number | null>(null)
 const marcaFilter = ref<number | null>(null)
 const form = reactive<ProductoForm>(createEmptyForm())
 const editingId = ref<number | null>(null)
+const isFormOpen = ref(false)
 const isLoading = ref(false)
 const isSaving = ref(false)
 const errorMessage = ref('')
@@ -110,6 +111,7 @@ async function loadData(): Promise<void> {
 
 function editProducto(producto: Producto): void {
   editingId.value = producto.id
+  isFormOpen.value = true
   errorMessage.value = ''
   Object.assign(form, {
     codigo: producto.codigo,
@@ -127,8 +129,17 @@ function editProducto(producto: Producto): void {
   successMessage.value = ''
 }
 
+function openCreateForm(): void {
+  editingId.value = null
+  Object.assign(form, createEmptyForm())
+  errorMessage.value = ''
+  successMessage.value = ''
+  isFormOpen.value = true
+}
+
 function resetForm(): void {
   editingId.value = null
+  isFormOpen.value = false
   errorMessage.value = ''
   Object.assign(form, createEmptyForm())
 }
@@ -195,10 +206,14 @@ onMounted(loadData)
         <h1 class="h2 fw-bold text-dark mb-1">Gestión de productos</h1>
         <p class="text-muted mb-0">Administra el catálogo, precios y existencias.</p>
       </div>
+      <button class="btn btn-success" type="button" @click="openCreateForm">
+        <i class="bi bi-plus-lg me-2" aria-hidden="true"></i>
+        Nuevo producto
+      </button>
     </div>
 
     <div
-      v-if="errorMessage && editingId === null"
+      v-if="errorMessage && !isFormOpen"
       class="alert alert-danger"
       role="alert"
     >
@@ -208,32 +223,32 @@ onMounted(loadData)
 
     <div class="row g-4">
       <div
-        :class="editingId === null ? 'col-xl-4' : 'product-edit-backdrop'"
-        @click.self="editingId !== null && resetForm()"
+        v-if="isFormOpen"
+        class="product-edit-backdrop"
+        @click.self="!isSaving && resetForm()"
       >
         <form
-          class="card border-0 shadow-sm p-4"
-          :class="{ 'product-edit-modal': editingId !== null }"
-          :role="editingId !== null ? 'dialog' : undefined"
-          :aria-modal="editingId !== null ? 'true' : undefined"
+          class="card border-0 shadow-sm p-4 product-edit-modal"
+          role="dialog"
+          aria-modal="true"
           aria-labelledby="product-form-title"
           @submit.prevent="saveProducto"
-          @keydown.esc.prevent="editingId !== null && resetForm()"
+          @keydown.esc.prevent="!isSaving && resetForm()"
         >
           <div class="d-flex justify-content-between align-items-center mb-3">
             <h2 id="product-form-title" class="h5 fw-bold mb-0">
-            {{ editingId === null ? 'Nuevo producto' : 'Editar producto' }}
+              {{ editingId === null ? 'Nuevo producto' : 'Editar producto' }}
             </h2>
             <button
-              v-if="editingId !== null"
               class="btn-close"
               type="button"
-              aria-label="Cerrar edición"
+              aria-label="Cerrar formulario de producto"
+              :disabled="isSaving"
               @click="resetForm"
             />
           </div>
           <div
-            v-if="errorMessage && editingId !== null"
+            v-if="errorMessage && isFormOpen"
             class="alert alert-danger"
             role="alert"
           >
@@ -348,9 +363,9 @@ onMounted(loadData)
               {{ isSaving ? 'Guardando…' : editingId === null ? 'Crear producto' : 'Guardar cambios' }}
             </button>
             <button
-              v-if="editingId !== null"
               class="btn btn-outline-secondary"
               type="button"
+              :disabled="isSaving"
               @click="resetForm"
             >
               Cancelar
@@ -359,7 +374,7 @@ onMounted(loadData)
         </form>
       </div>
 
-      <div class="col-xl-8">
+      <div class="col-12">
         <div class="card border-0 shadow-sm p-4">
           <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
             <h2 class="h5 fw-bold mb-0">Catálogo</h2>
