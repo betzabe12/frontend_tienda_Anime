@@ -110,6 +110,7 @@ async function loadData(): Promise<void> {
 
 function editProducto(producto: Producto): void {
   editingId.value = producto.id
+  errorMessage.value = ''
   Object.assign(form, {
     codigo: producto.codigo,
     nombre: producto.nombre,
@@ -128,6 +129,7 @@ function editProducto(producto: Producto): void {
 
 function resetForm(): void {
   editingId.value = null
+  errorMessage.value = ''
   Object.assign(form, createEmptyForm())
 }
 
@@ -195,15 +197,48 @@ onMounted(loadData)
       </div>
     </div>
 
-    <div v-if="errorMessage" class="alert alert-danger" role="alert">{{ errorMessage }}</div>
+    <div
+      v-if="errorMessage && editingId === null"
+      class="alert alert-danger"
+      role="alert"
+    >
+      {{ errorMessage }}
+    </div>
     <div v-if="successMessage" class="alert alert-success" role="status">{{ successMessage }}</div>
 
     <div class="row g-4">
-      <div class="col-xl-4">
-        <form class="card border-0 shadow-sm p-4" @submit.prevent="saveProducto">
-          <h2 class="h5 fw-bold mb-3">
+      <div
+        :class="editingId === null ? 'col-xl-4' : 'product-edit-backdrop'"
+        @click.self="editingId !== null && resetForm()"
+      >
+        <form
+          class="card border-0 shadow-sm p-4"
+          :class="{ 'product-edit-modal': editingId !== null }"
+          :role="editingId !== null ? 'dialog' : undefined"
+          :aria-modal="editingId !== null ? 'true' : undefined"
+          aria-labelledby="product-form-title"
+          @submit.prevent="saveProducto"
+          @keydown.esc.prevent="editingId !== null && resetForm()"
+        >
+          <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 id="product-form-title" class="h5 fw-bold mb-0">
             {{ editingId === null ? 'Nuevo producto' : 'Editar producto' }}
-          </h2>
+            </h2>
+            <button
+              v-if="editingId !== null"
+              class="btn-close"
+              type="button"
+              aria-label="Cerrar edición"
+              @click="resetForm"
+            />
+          </div>
+          <div
+            v-if="errorMessage && editingId !== null"
+            class="alert alert-danger"
+            role="alert"
+          >
+            {{ errorMessage }}
+          </div>
           <label for="product-code" class="form-label">Código</label>
           <input
             id="product-code"
@@ -424,4 +459,29 @@ onMounted(loadData)
 </template>
 
 <style scoped>
+.product-edit-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1080;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(0 0 0 / 55%);
+}
+
+.product-edit-modal {
+  width: min(600px, 100%);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+}
+
+@media (max-width: 576px) {
+  .product-edit-backdrop {
+    padding: 0.5rem;
+  }
+
+  .product-edit-modal {
+    max-height: calc(100dvh - 1rem);
+  }
+}
 </style>
